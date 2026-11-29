@@ -1,0 +1,394 @@
+<!-- ════════════════════════════════════════════════════════════════════
+  FEVER / DENGUE ASSESSMENT MODULE for E-Clerking
+  Works unchanged in BOTH EClerking.html (Apps Script) and the SIAGA eclerk page.
+  Paste each numbered block where its comment says. Nothing here touches Code.gs.
+  Data is merged into existing fields: Q6 (labs/dengue block), Q7b note (plan + MC), Q8 (diagnosis).
+════════════════════════════════════════════════════════════════════ -->
+
+
+<!-- ───── BLOCK 1 · CSS — paste at the END of the existing <style> (before </style>) ───── -->
+<style>
+.fv-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;margin-bottom:6px;}
+.fv-field label{display:block;font-size:11px;font-weight:600;color:var(--tx2);margin-bottom:3px;}
+.fv-field input,.fv-field select{width:100%;padding:9px 10px;border:1.5px solid var(--bd);border-radius:var(--r);font-size:14px;font-family:"IBM Plex Mono",monospace;outline:none;background:var(--sf);}
+.fv-field input:focus,.fv-field select:focus{border-color:var(--acd);box-shadow:0 0 0 3px rgba(15,69,48,.12);}
+.fv-field input[readonly]{background:var(--sf2);font-weight:600;}
+.fv-days{display:flex;flex-wrap:wrap;gap:6px;}
+.fv-daylbl{margin-top:6px;font-size:12px;font-weight:600;min-height:16px;}
+.fv-tracker{position:relative;border:1px solid var(--bd);border-radius:var(--r);overflow:hidden;margin-top:10px;background:#fff;}
+.fv-tracker img{width:100%;display:block;}
+#fvMarker{position:absolute;top:0;bottom:0;border:3px solid var(--blue);background:rgba(24,95,165,.15);pointer-events:none;display:none;transition:all .4s ease;}
+.fv-check{display:flex;align-items:flex-start;gap:8px;padding:8px 0;font-size:13px;border-bottom:1px solid var(--sf2);cursor:pointer;}
+.fv-check:last-child{border-bottom:none;}
+.fv-check input{width:18px;height:18px;margin-top:1px;flex-shrink:0;}
+.fv-check.on{color:var(--dg);font-weight:600;}
+.fv-groups{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;}
+.fv-group{padding:12px 6px;border:2px solid var(--bd);border-radius:var(--r);text-align:center;font-size:13px;font-weight:700;cursor:pointer;opacity:.5;background:var(--sf);transition:all .15s;}
+.fv-group small{display:block;font-weight:500;color:var(--tx2);margin-top:2px;font-size:11px;}
+.fv-group.sel-a{opacity:1;border-color:var(--ac);background:var(--acl);}
+.fv-group.sel-b{opacity:1;border-color:var(--warn);background:#FEF3E7;}
+.fv-group.sel-c{opacity:1;border-color:var(--dg);background:#FDECEA;}
+.fv-hint{font-size:11px;color:var(--tx3);margin-top:8px;line-height:1.5;}
+.fv-mc-box{display:none;margin-top:10px;padding:10px;background:var(--sf2);border-radius:var(--r);}
+</style>
+
+
+<!-- ───── BLOCK 2 · NAV BUTTON — paste right AFTER the  data-q="4"  button inside <div class="qnav" id="qnav"> ───── -->
+<button class="qnav-btn" data-q="7" id="navFever" style="display:none" onclick="showSection(7)">🌡 Demam</button>
+
+
+<!-- ───── BLOCK 3 · TAB SECTION — paste right AFTER the closing </div> of  id="qsec-4"  (before the Q7A/Q7B comment) ───── -->
+<div class="qsection" id="qsec-7">
+  <div class="qtitle">🌡 Penilaian Demam / Denggi</div>
+  <div class="qsub">Muncul kerana Fever ditanda di Soalan 1. BP, Pulse, RR &amp; glukometer diambil dari tab Vitals; sejarah perubatan &amp; alahan dari tab 3; pemeriksaan fizikal dari tab 4; pengurusan di tab 5.</div>
+
+  <div class="q7-subtitle">Vital tambahan</div>
+  <div class="fv-grid">
+    <div class="fv-field"><label>Suhu (°C)</label><input type="number" step="0.1" id="fv-temp" inputmode="decimal" oninput="fvOnChange()"></div>
+    <div class="fv-field"><label>Berat (kg)</label><input type="number" step="0.1" id="fv-wt" inputmode="decimal" oninput="fvBmi();fvOnChange()"></div>
+    <div class="fv-field"><label>Tinggi (cm)</label><input type="number" id="fv-ht" inputmode="numeric" oninput="fvBmi();fvOnChange()"></div>
+    <div class="fv-field"><label>BMI</label><input type="text" id="fv-bmi" readonly></div>
+  </div>
+
+  <div class="q7-subtitle">Hari Demam</div>
+  <div class="fv-days" id="fv-days"></div>
+  <div class="fv-daylbl" id="fv-daylbl"></div>
+  <div class="fv-tracker">
+    <img src="https://opdkktu.github.io/trial1/DENGUE%20GRAPH.png" alt="Dengue course">
+    <div id="fvMarker"></div>
+  </div>
+
+  <div class="q7-subtitle">Sejarah Penyakit Semasa (HPI)</div>
+  <textarea class="plain-textarea" id="fv-hpi" rows="3" style="min-height:70px" placeholder="Maklumat tambahan selain simptom di tab 1..." oninput="fvOnChange()"></textarea>
+
+  <div class="q7-subtitle">Fungsi Harian &amp; Kriteria Probable Dengue</div>
+  <div class="fv-field" style="margin-bottom:8px;">
+    <select id="fv-func" onchange="fvOnChange()">
+      <option value="">— Fungsi harian —</option>
+      <option>Normal Function</option>
+      <option>Reduced Intake/Urination</option>
+      <option>Lethargy</option>
+    </select>
+  </div>
+  <label class="fv-check"><input type="checkbox" class="fv-pe" value="Endemic Area" onchange="fvOnChange()"> Tinggal di kawasan endemik</label>
+  <label class="fv-check"><input type="checkbox" class="fv-pe" value="Nausea/Vomiting" onchange="fvOnChange()"> Loya / Muntah</label>
+  <label class="fv-check"><input type="checkbox" class="fv-pe" value="Aches/Pains" onchange="fvOnChange()"> Sengal / Sakit badan</label>
+  <label class="fv-check"><input type="checkbox" class="fv-pe" value="Rash" onchange="fvOnChange()"> Ruam</label>
+
+  <div class="q7-subtitle">Investigasi Awal (Makmal)</div>
+  <div class="fv-grid">
+    <div class="fv-field"><label>Hb</label><input type="text" id="fv-hb" oninput="fvOnChange()"></div>
+    <div class="fv-field"><label>WCC</label><input type="text" id="fv-wcc" oninput="fvOnChange()"></div>
+    <div class="fv-field"><label>Plt</label><input type="text" id="fv-plt" oninput="fvOnChange()"></div>
+    <div class="fv-field"><label>HCT</label><input type="text" id="fv-hct" oninput="fvOnChange()"></div>
+  </div>
+  <div class="fv-field"><label>Dengue Combo (NS1 / IgG / IgM)</label><input type="text" id="fv-combo" oninput="fvOnChange()"></div>
+
+  <div class="q7-subtitle">H. Tanda Amaran (Warning Signs)</div>
+  <label class="fv-check"><input type="checkbox" class="fv-ws" value="Abdominal pain/tenderness" onchange="fvChecksChanged()"> Sakit / sakit tekan abdomen</label>
+  <label class="fv-check"><input type="checkbox" class="fv-ws" value="Persistent vomiting" onchange="fvChecksChanged()"> Muntah berterusan (≥3x/24j)</label>
+  <label class="fv-check"><input type="checkbox" class="fv-ws" value="Spontaneous bleeding" onchange="fvChecksChanged()"> Pendarahan spontan</label>
+  <label class="fv-check"><input type="checkbox" class="fv-ws" value="Lethargy/restlessness/confusion" onchange="fvChecksChanged()"> Lesu / resah / keliru</label>
+  <label class="fv-check"><input type="checkbox" class="fv-ws" value="Raised HCT/rapid platelet drop" onchange="fvChecksChanged()"> HCT meningkat / Plt jatuh pantas</label>
+
+  <div class="q7-subtitle">I. Denggi Teruk (Severe Dengue)</div>
+  <label class="fv-check"><input type="checkbox" class="fv-sd" id="fv-sd-hypo" value="Hypotension" onchange="fvChecksChanged()"> 1. Hipotensi (SBP &lt; 90 / MAP &lt; 60) <span style="color:var(--tx3);font-weight:400">— auto dari BP</span></label>
+  <label class="fv-check"><input type="checkbox" class="fv-sd" id="fv-sd-shock" value="Shock index" onchange="fvChecksChanged()"> 2. Shock Index (HR &gt; SBP) <span style="color:var(--tx3);font-weight:400">— auto</span></label>
+  <label class="fv-check"><input type="checkbox" class="fv-sd" value="Third space + resp distress" onchange="fvChecksChanged()"> 3. Third space dengan distress pernafasan</label>
+  <label class="fv-check"><input type="checkbox" class="fv-sd" value="GI/severe bleeding" onchange="fvChecksChanged()"> 4. Pendarahan GI / teruk</label>
+  <label class="fv-check"><input type="checkbox" class="fv-sd" value="Organ dysfunction" onchange="fvChecksChanged()"> 5. Disfungsi organ</label>
+  <label class="fv-check"><input type="checkbox" class="fv-sd" value="Disturbed consciousness" onchange="fvChecksChanged()"> 6. Kesedaran terganggu</label>
+
+  <div class="q7-subtitle">Kumpulan Pengurusan</div>
+  <div class="fv-groups">
+    <div class="fv-group" id="fvGrpA" onclick="fvManualGroup('A')">GROUP A<small>Pengurusan di rumah</small></div>
+    <div class="fv-group" id="fvGrpB" onclick="fvManualGroup('B')">GROUP B<small>Rujuk / Wad</small></div>
+    <div class="fv-group" id="fvGrpC" onclick="fvManualGroup('C')">GROUP C<small>Rujuk SEGERA</small></div>
+  </div>
+  <div class="fv-hint">Dipilih automatik (tanda teruk → C, tanda amaran → B, selain itu A). Tekan kumpulan untuk override. Pilihan ini mengisi Refer/Discharge &amp; nota pengurusan di tab 5 (7b).</div>
+  <label class="fv-check" style="margin-top:6px;"><input type="checkbox" id="fv-autodx" checked onchange="fvOnChange();if(this.checked)fvSyncDx();"> Kemas kini diagnosis (tab 6) mengikut kumpulan</label>
+
+  <div class="q7-subtitle">Sijil Cuti Sakit (MC)</div>
+  <label class="fv-check"><input type="checkbox" id="fv-mc" onchange="fvToggleMc()"> Keluarkan MC</label>
+  <div class="fv-hint" id="fv-mc-msg"></div>
+  <div class="fv-mc-box" id="fv-mc-box">
+    <div class="fv-grid">
+      <div class="fv-field"><label>Mula</label><input type="date" id="fv-mc-start" onchange="fvCalcMc()"></div>
+      <div class="fv-field"><label>Tamat</label><input type="date" id="fv-mc-end" onchange="fvCalcMc()"></div>
+      <div class="fv-field"><label>No. Siri MC</label><input type="text" id="fv-mc-serial" style="text-transform:uppercase" oninput="fvCalcMc()"></div>
+    </div>
+    <div class="fv-hint">Tempoh: <b id="fv-mc-days">-</b> hari</div>
+  </div>
+
+  <div class="q7-subtitle">Surat Rujukan</div>
+  <div class="fv-field"><label>Hospital / Penerima</label><input type="text" id="fv-hosp" placeholder="cth: Hospital Sultan Ismail" style="font-family:'IBM Plex Sans',sans-serif" oninput="fvOnChange()"></div>
+  <button class="btn-print" style="background:var(--dg)" onclick="fvReferral()">📄 Jana Surat Rujukan (PDF)</button>
+</div>
+
+
+<!-- ───── BLOCK 4 · REFERRAL LETTER TEMPLATE — paste just BEFORE the first <script> tag at the bottom of <body> ───── -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+<div style="display:none;">
+  <div id="referralLetter" style="padding:40px;font-family:'Times New Roman',Times,serif;color:#000;line-height:1.4;position:relative;min-height:1000px;background:#fff;">
+    <div style="display:flex;align-items:center;border-bottom:2px solid #000;padding-bottom:10px;">
+      <img src="https://drive.google.com/thumbnail?id=1d0dxkKNXrGvh1x8h86TtyyrHodiHIgPb" style="height:80px;margin-right:20px;" crossorigin="anonymous">
+      <div>
+        <h2 style="margin:0;">KLINIK KESIHATAN AYER HITAM</h2>
+        <p style="margin:0;font-size:12px;">Tel: 04-7942101 | Email: kkairhitam.kdh@moh.gov.my</p>
+      </div>
+    </div>
+    <h3 style="text-align:center;text-decoration:underline;margin-top:20px;">SURAT RUJUKAN</h3>
+    <div style="display:flex;justify-content:space-between;margin-top:10px;">
+      <div style="width:70%;word-wrap:break-word;"><strong>Name:</strong> <span id="rf_name"></span></div>
+      <div><strong>IC:</strong> <span id="rf_ic"></span></div>
+    </div>
+    <p><strong>Date/Time:</strong> <span id="rf_time"></span></p>
+    <p style="margin-top:20px;"><strong>Kepada:</strong><br>JABATAN KECEMASAN DAN TRAUMA<br><span id="rf_hosp" style="text-transform:uppercase;font-weight:bold;"></span></p>
+    <p style="margin-top:20px;">Thank you for seeing this patient, <span id="rf_age"></span> y/o <span id="rf_gender"></span> with a background of <span id="rf_ill" style="font-weight:bold;"></span>. Drug allergy: <span id="rf_allergy" style="color:red;font-weight:bold;"></span>.</p>
+    <p><strong>History of Presenting Illness:</strong><br><span id="rf_hpi"></span></p>
+    <p><strong>Vital Signs:</strong><br><span id="rf_vitals"></span></p>
+    <p><strong>Probable Dengue / Daily Function:</strong><br>Criteria: <span id="rf_pe"></span> | Daily function: <span id="rf_func"></span></p>
+    <p><strong>Physical Examination:</strong><br><span id="rf_exam" style="white-space:pre-wrap;"></span></p>
+    <table style="width:100%;border-collapse:collapse;margin-top:15px;">
+      <tr><th style="border:1px solid #000;padding:5px;background:#eee;">Full Blood Count</th><th style="border:1px solid #000;padding:5px;background:#eee;">Dengue Combo Test</th></tr>
+      <tr>
+        <td style="border:1px solid #000;padding:10px;">HB: <span id="rf_hb"></span><br>WBC: <span id="rf_wbc"></span><br>PLT: <span id="rf_plt"></span><br>HCT: <span id="rf_hct"></span></td>
+        <td style="border:1px solid #000;padding:10px;"><span id="rf_combo"></span></td>
+      </tr>
+    </table>
+    <p style="margin-top:15px;"><strong>Warning Sign(s):</strong> <span id="rf_ws" style="font-weight:bold;color:#d9534f;"></span></p>
+    <p><strong>Diagnosis:</strong> <span id="rf_diag" style="font-weight:bold;"></span></p>
+    <p><strong>Management:</strong><br><span id="rf_mgt" style="font-style:italic;white-space:pre-wrap;"></span></p>
+    <div style="position:absolute;bottom:40px;width:90%;">
+      <p>Kindly please review this patient and do the needful. Thank you.</p>
+      <div style="display:flex;justify-content:space-between;margin-top:40px;">
+        <div style="border-top:1px solid #000;width:200px;text-align:center;padding-top:5px;">Doctor Stamp/Signature</div>
+        <div style="border-top:1px solid #000;width:200px;text-align:center;padding-top:5px;">Clinic Stamp</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<!-- ───── BLOCK 5 · JS — keep this whole <script> block together with BLOCK 4, placed BEFORE the main <script> (the one that starts with  var TOTAL_Q = 6;) ───── -->
+<script>
+/* ===== FEVER / DENGUE MODULE ===== */
+var FV_DX   = ["Dengue Fever w/o Warning Signs","Dengue Fever with Warning Signs","Severe Dengue"];
+var FV_TMPL = {
+  A:"1. Repeat FBC CM\n2. Allow discharge with",
+  B:"1. Insert branula and start Normal Saline\n2. Refer to ED",
+  C:"1. Insert branula and start Normal Saline\n2. Refer to ED immediately"
+};
+var FV_MAP  = { Suhu:"fv-temp", Berat:"fv-wt", Tinggi:"fv-ht", HPI:"fv-hpi", Fungsi:"fv-func",
+                Hb:"fv-hb", WCC:"fv-wcc", Plt:"fv-plt", HCT:"fv-hct", Combo:"fv-combo", Hosp:"fv-hosp" };
+var FV_DAY=null, FV_GROUP=null, FV_MANUAL=false, FV_LOADING=false, FV_WAS=false, FV_AUTO_NOTE="";
+
+function fvEl(id){ return document.getElementById(id); }
+function fvVal(id){ return (fvEl(id).value||"").trim(); }
+function fvChecked(cls){ return Array.prototype.map.call(document.querySelectorAll(cls+":checked"),function(e){return e.value;}).join(","); }
+function fvSetChecks(cls,csv){
+  var list = csv ? csv.split(",") : [];
+  Array.prototype.forEach.call(document.querySelectorAll(cls),function(e){ e.checked = list.indexOf(e.value)!==-1; });
+  fvPaintChecks();
+}
+function fvPaintChecks(){
+  Array.prototype.forEach.call(document.querySelectorAll(".fv-ws,.fv-sd"),function(e){ e.parentNode.classList.toggle("on", e.checked); });
+}
+function fvToday(){ var d=new Date(),p=function(n){return String(n).padStart(2,"0");}; return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate()); }
+
+/* tab visible only while Fever is ticked in Q1 */
+function feverActive(){ return Object.keys(SEL_SYMPTOMS).some(function(k){ return k.toLowerCase()==="fever"; }); }
+function feverOrder(){ return feverActive() ? [1,2,3,4,7,5,6] : [1,2,3,4,5,6]; }
+function updateFeverTab(){
+  var on = feverActive();
+  fvEl("navFever").style.display = on ? "" : "none";
+  if(on===FV_WAS) return;
+  FV_WAS = on;
+  if(FV_LOADING) return;                    // a record is being loaded: don't fire side effects
+  if(!on && curQ===7) showSection(4);
+  if(on){ fvRenderDays(); fvAuto(); }
+  if(CURRENT.rowIndex) saveQ6();            // adds / removes the [DEMAM] block in Q6
+}
+
+/* ── serialise to / from the Q6 text ("\n[DEMAM] k=v | k=v") ── */
+function buildFeverString(){
+  if(!feverActive()) return "";
+  var p=[];
+  function add(k,v){ v=String(v==null?"":v).replace(/[\r\n]+/g," / ").replace(/\|/g,"/").trim(); if(v) p.push(k+"="+v); }
+  add("Hari",FV_DAY);
+  Object.keys(FV_MAP).forEach(function(k){ add(k,fvVal(FV_MAP[k])); });
+  add("Kriteria",fvChecked(".fv-pe")); add("Amaran",fvChecked(".fv-ws")); add("Teruk",fvChecked(".fv-sd"));
+  add("Kumpulan",FV_GROUP);
+  if(FV_MANUAL) add("Manual","1");
+  add("AutoDx",fvEl("fv-autodx").checked?"1":"0");
+  if(fvEl("fv-mc").checked) add("MC",[fvVal("fv-mc-serial").replace(/;/g,""),fvVal("fv-mc-start"),fvVal("fv-mc-end")].join(";"));
+  return "\n[DEMAM] "+p.join(" | ");
+}
+function restoreFever(s){
+  var prevLoading=FV_LOADING; FV_LOADING=true;
+  var d={};
+  s.split(" | ").forEach(function(x){ var i=x.indexOf("="); if(i>0) d[x.substring(0,i).trim()]=x.substring(i+1).trim(); });
+  Object.keys(FV_MAP).forEach(function(k){ fvEl(FV_MAP[k]).value = d[k]||""; });
+  FV_DAY = d.Hari ? parseInt(d.Hari,10) : null;
+  fvSetChecks(".fv-pe",d.Kriteria); fvSetChecks(".fv-ws",d.Amaran); fvSetChecks(".fv-sd",d.Teruk);
+  FV_GROUP = d.Kumpulan || null;
+  FV_MANUAL = d.Manual==="1";
+  fvEl("fv-autodx").checked = d.AutoDx!=="0";
+  var mc = fvEl("fv-mc");
+  mc.checked = !!d.MC;
+  fvEl("fv-mc-box").style.display = d.MC ? "block" : "none";
+  if(d.MC){ var m=d.MC.split(";"); fvEl("fv-mc-serial").value=m[0]||""; fvEl("fv-mc-start").value=m[1]||""; fvEl("fv-mc-end").value=m[2]||""; }
+  fvRenderDays(); fvPaintGroup(); fvBmi();
+  var s1=fvEl("fv-mc-start").value, e1=fvEl("fv-mc-end").value;
+  fvEl("fv-mc-days").textContent = (s1&&e1) ? (Math.round((new Date(e1)-new Date(s1))/864e5)+1) : "-";
+  fvMcAvailability();
+  FV_LOADING=prevLoading;
+}
+function fvReset(){
+  FV_LOADING=true;
+  Object.keys(FV_MAP).forEach(function(k){ fvEl(FV_MAP[k]).value=""; });
+  fvEl("fv-bmi").value="";
+  FV_DAY=null; FV_GROUP=null; FV_MANUAL=false; FV_AUTO_NOTE="";
+  ["fv-pe","fv-ws","fv-sd"].forEach(function(c){ fvSetChecks("."+c,""); });
+  fvEl("fv-autodx").checked=true;
+  fvEl("fv-mc").checked=false; fvEl("fv-mc").disabled=false; fvEl("fv-mc-box").style.display="none";
+  fvEl("fv-mc-serial").value=""; fvEl("fv-mc-start").value=""; fvEl("fv-mc-end").value=""; fvEl("fv-mc-days").textContent="-";
+  fvRenderDays(); fvPaintGroup(); fvMcAvailability();
+  FV_LOADING=false;
+  FV_WAS=false;            // so updateFeverTab re-evaluates for the freshly loaded visit
+  updateFeverTab();
+}
+
+/* ── change handling ── */
+function fvOnChange(){ if(FV_LOADING||!feverActive()) return; fvAuto(); if(CURRENT.rowIndex) saveQ6(); }
+function fvChecksChanged(){ FV_MANUAL=false; fvPaintChecks(); fvOnChange(); }
+function fvBmi(){
+  var w=parseFloat(fvEl("fv-wt").value), h=parseFloat(fvEl("fv-ht").value)/100;
+  fvEl("fv-bmi").value = (w>0&&h>0) ? (w/(h*h)).toFixed(1) : "";
+}
+function fvAuto(){
+  var sbp=parseFloat(fvEl("v-bp-sys").value), dbp=parseFloat(fvEl("v-bp-dia").value), hr=parseFloat(fvEl("v-pulse").value);
+  if(!isNaN(sbp)&&!isNaN(dbp)){ fvEl("fv-sd-hypo").checked = (sbp<90 || (sbp+2*dbp)/3<60); }
+  if(!isNaN(sbp)&&!isNaN(hr)&&sbp>0){ fvEl("fv-sd-shock").checked = hr>sbp; }
+  fvPaintChecks();
+  if(!FV_MANUAL){
+    var sd=document.querySelectorAll(".fv-sd:checked").length, ws=document.querySelectorAll(".fv-ws:checked").length;
+    fvApplyGroup(sd>0?"C":(ws>0?"B":"A"), false);
+  } else fvPaintGroup();
+}
+
+/* ── Group A/B/C ── */
+function fvPaintGroup(){
+  ["A","B","C"].forEach(function(g){ fvEl("fvGrp"+g).className="fv-group"+(FV_GROUP===g?" sel-"+g.toLowerCase():""); });
+}
+function fvManualGroup(g){ FV_MANUAL=true; fvApplyGroup(g,true); if(CURRENT.rowIndex) saveQ6(); }
+function fvApplyGroup(g,force){
+  var changed = g!==FV_GROUP;
+  FV_GROUP=g; fvPaintGroup();
+  if(g!=="A" && fvEl("fv-mc").checked){ fvEl("fv-mc").checked=false; fvEl("fv-mc-box").style.display="none"; fvSyncMcNote(); }
+  fvMcAvailability();
+  if(FV_LOADING || (!changed && !force)) return;
+  fvSetChips(g); fvSetNote(g); fvSyncDx();
+}
+function fvMcAvailability(){
+  var ok = FV_GROUP==="A" || FV_GROUP===null;
+  fvEl("fv-mc").disabled = !ok;
+  fvEl("fv-mc-msg").textContent = ok ? "✅ MC boleh dikeluarkan (Kumpulan A)" : "❌ MC tidak berkenaan (kes rujukan)";
+}
+function fvSetChips(g){
+  Q7B_SEL.refer = g!=="A"; Q7B_SEL.discharge = g==="A";
+  var r=document.querySelector('#q7bChips .chip[data-key="refer"]'), d=document.querySelector('#q7bChips .chip[data-key="discharge"]');
+  if(r) r.classList.toggle("checked",Q7B_SEL.refer);
+  if(d) d.classList.toggle("checked",Q7B_SEL.discharge);
+}
+function fvStripMc(v){ return String(v||"").replace(/(^|\n)MC:[^\n]*/g,"").trim(); }
+function fvSetNote(g){
+  var el=fvEl("q7b-note"), cur=fvStripMc(el.value);
+  if(!cur || cur===FV_AUTO_NOTE){           // never overwrite text the doctor edited
+    FV_AUTO_NOTE=FV_TMPL[g]; el.value=FV_TMPL[g]; fvSyncMcNote();
+  }
+}
+function fvSyncDx(){
+  if(!feverActive() || !fvEl("fv-autodx").checked || !FV_GROUP) return;
+  var dx = FV_DX[{A:0,B:1,C:2}[FV_GROUP]];
+  Q8_SELECTED = Q8_SELECTED.filter(function(x){ return FV_DX.indexOf(x)===-1; });
+  Q8_SELECTED.push(dx);
+  renderQ8List(fvEl("q8-search").value); renderQ8Tags(); saveQ8();
+}
+
+/* ── Day of illness + tracker ── */
+function fvRenderDays(){
+  var wrap=fvEl("fv-days"); wrap.innerHTML="";
+  for(var i=1;i<=10;i++){ (function(n){
+    var b=document.createElement("button"); b.type="button"; b.className="pain-btn"; b.textContent=n;
+    if(FV_DAY===n) b.classList.add((n===4||n===5)?"sel-sev":"sel-mod");
+    b.onclick=function(){ FV_DAY=(FV_DAY===n)?null:n; fvRenderDays(); fvOnChange(); };
+    wrap.appendChild(b);
+  })(i); }
+  var lbl=fvEl("fv-daylbl"), t="";
+  if(FV_DAY){ t="Hari "+FV_DAY; if(FV_DAY===3) t+=" (Febrile)"; if(FV_DAY===4||FV_DAY===5) t+=" (Critical)"; if(FV_DAY===6) t+=" (Recovery)"; }
+  lbl.textContent=t; lbl.style.color=(FV_DAY===4||FV_DAY===5)?"var(--dg)":"var(--tx2)";
+  var m=fvEl("fvMarker");
+  if(!FV_DAY){ m.style.display="none"; return; }
+  var left=18, step=82/10;                  // same calibration as the old fever form
+  m.style.display="block"; m.style.width=step+"%"; m.style.left=(left+(FV_DAY-1)*step)+"%";
+  m.style.borderColor=(FV_DAY===4||FV_DAY===5)?"#C0392B":"#185FA5";
+}
+
+/* ── MC ── */
+function fvToggleMc(){
+  var on=fvEl("fv-mc").checked;
+  fvEl("fv-mc-box").style.display=on?"block":"none";
+  if(on){ if(!fvVal("fv-mc-start")) fvEl("fv-mc-start").value=fvToday(); if(!fvVal("fv-mc-end")) fvEl("fv-mc-end").value=fvEl("fv-mc-start").value; }
+  fvCalcMc();
+}
+function fvCalcMc(){
+  var s=fvVal("fv-mc-start"), e=fvVal("fv-mc-end");
+  if(s&&e&&e<s){ fvEl("fv-mc-end").value=s; e=s; }
+  fvEl("fv-mc-days").textContent = (s&&e) ? (Math.round((new Date(e)-new Date(s))/864e5)+1) : "-";
+  fvSyncMcNote(); fvOnChange();
+}
+function fvSyncMcNote(){
+  var el=fvEl("q7b-note"), base=fvStripMc(el.value), line="";
+  if(fvEl("fv-mc").checked && fvVal("fv-mc-serial")){
+    line="MC: "+fvVal("fv-mc-serial").toUpperCase()+", "+fvEl("fv-mc-days").textContent+" hari ("+fvVal("fv-mc-start")+" hingga "+fvVal("fv-mc-end")+")";
+  }
+  el.value = base + (line ? (base?"\n":"")+line : "");
+}
+
+/* ── Referral letter PDF ── */
+function fvReferral(){
+  if(!CURRENT.identifier){ alert("Rekod belum sedia."); return; }
+  if(typeof html2pdf==="undefined"){ alert("Pustaka PDF belum dimuatkan. Semak sambungan internet."); return; }
+  function T(id,v){ fvEl(id).textContent=v; }
+  var icDigits=(IC||"").replace(/\D/g,""), gender="-";
+  if(icDigits.length===12) gender=(parseInt(icDigits.charAt(11),10)%2===0)?"Lady / Female":"Gentleman / Male";
+
+  var ill=Object.keys(SEL_MEDHX).filter(function(n){return n!=="Unknown Medical History";});
+  if(MEDHX_OTHERS.checked && MEDHX_OTHERS.text) ill.push(MEDHX_OTHERS.text);
+  var illStr = ill.length ? ill.join(", ") : (SEL_MEDHX["Unknown Medical History"] ? "unknown medical history" : "-");
+  var al=Object.keys(SEL_ALLERGY).filter(function(n){return n!=="Unknown Drug Allergy";});
+  if(ALLERGY_OTHERS.checked && ALLERGY_OTHERS.text) al.push(ALLERGY_OTHERS.text);
+  var alStr = al.length ? ("ALLERGIC TO "+al.join(", ")) : (SEL_ALLERGY["Unknown Drug Allergy"] ? "unknown" : "-");
+
+  var hpi="Patient presented with "+(FV_DAY?("Day "+FV_DAY+" of fever"):"fever")+". Symptoms: "+(buildQ1String()||"-")+"."+(fvVal("fv-hpi")?(" "+fvVal("fv-hpi")):"");
+  var vit=buildQ2String(); if(fvVal("fv-temp")) vit="Temp: "+fvVal("fv-temp")+" °C"+(vit?" | "+vit:"");
+
+  T("rf_name",NAMA); T("rf_ic",CURRENT.identifier); T("rf_time",new Date().toLocaleString("en-GB"));
+  T("rf_hosp",fvVal("fv-hosp")||"THE EMERGENCY DEPT");
+  T("rf_age",PATIENT_AGE!==null?PATIENT_AGE:"-"); T("rf_gender",gender); T("rf_ill",illStr); T("rf_allergy",alStr);
+  T("rf_hpi",hpi); T("rf_vitals",vit||"-");
+  T("rf_pe",fvChecked(".fv-pe").split(",").join(", ")||"None"); T("rf_func",fvVal("fv-func")||"-");
+  T("rf_exam",(fvEl("q5-text").value||"").trim()||"Not specified");
+  T("rf_hb",fvVal("fv-hb")||"-"); T("rf_wbc",fvVal("fv-wcc")||"-"); T("rf_plt",fvVal("fv-plt")||"-"); T("rf_hct",fvVal("fv-hct")||"-");
+  T("rf_combo",fvVal("fv-combo")||"-");
+  var ws=[fvChecked(".fv-ws"),fvChecked(".fv-sd")].filter(Boolean).join(",").split(",").filter(Boolean).join(", ");
+  T("rf_ws",ws||"NONE");
+  T("rf_diag",Q8_SELECTED.join(", ")||"-");
+  T("rf_mgt",fvStripMc(fvEl("q7b-note").value)||"-");
+
+  var opt={ margin:0, filename:"Rujukan_"+(NAMA||"pesakit").replace(/\s+/g,"_")+"_"+CURRENT.identifier+".pdf",
+            image:{type:"jpeg",quality:0.98}, html2canvas:{scale:2,useCORS:true}, jsPDF:{unit:"in",format:"a4",orientation:"portrait"} };
+  html2pdf().set(opt).from(fvEl("referralLetter")).save();
+}
+</script>
