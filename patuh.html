@@ -411,7 +411,7 @@ body{font-family:'Outfit',sans-serif;background:var(--bg);color:var(--txt);font-
   transform:translateX(-50%) translateY(12px);
   background:var(--navy);color:#fff;
   padding:11px 20px;border-radius:99px;
-  font-size:13px;font-weight:700;white-space:nowrap;
+  font-size:13px;font-weight:700;max-width:calc(100% - 32px);text-align:center;
   z-index:8000;pointer-events:none;
   opacity:0;transition:opacity .25s,transform .25s;
   box-shadow:0 4px 20px rgba(0,0,0,.25);
@@ -858,8 +858,8 @@ body{font-family:'Outfit',sans-serif;background:var(--bg);color:var(--txt);font-
   </button>
 </div>
 </div>
-</div><!-- /modalEdit ← ADD THIS -->
-<!-- ── REPORT PREVIEW MODAL (same structure as sample, new content) ── -->
+</div><!-- /modalEdit -->
+<!-- ── REPORT PREVIEW MODAL ── -->
 <div class="modal-bg" id="modalReport">
   <div class="modal-sheet" style="max-height:92vh">
     <div class="modal-handle"></div>
@@ -875,7 +875,7 @@ body{font-family:'Outfit',sans-serif;background:var(--bg);color:var(--txt);font-
   </div>
 </div>
 
-<!-- ── DELETE CONFIRM MODAL — COPY FROM SAMPLE verbatim, same IDs ── -->
+<!-- ── DELETE CONFIRM MODAL ── -->
 <div class="modal-bg" id="modalDelete">
   <div class="modal-sheet" style="display:flex;flex-direction:column;max-height:88vh;overflow-y:auto">
     <div class="modal-handle"></div>
@@ -891,7 +891,7 @@ body{font-family:'Outfit',sans-serif;background:var(--bg);color:var(--txt);font-
   </div>
 </div>
 
-<!-- ── TOAST — COPY FROM SAMPLE verbatim ── -->
+<!-- ── TOAST ── -->
 <div id="toast"></div>
 <div id="print-area" style="display:none"></div>
 
@@ -903,7 +903,7 @@ body{font-family:'Outfit',sans-serif;background:var(--bg);color:var(--txt);font-
 //  CONFIG & CONSTANTS
 // ═══════════════════════════════════
 
-  const MONTHS = ['Januari','Februari','Mac','April','Mei','Jun','Julai','Ogos','September','Oktober','November','Disember'];
+const MONTHS = ['Januari','Februari','Mac','April','Mei','Jun','Julai','Ogos','September','Oktober','November','Disember'];
 const DAYS   = ['Ahad','Isnin','Selasa','Rabu','Khamis','Jumaat','Sabtu'];
 // ═══════════════════════════════════
 //  GAS BRIDGE
@@ -966,6 +966,12 @@ const S = {
 window.onload = () => {
   clockTick(); setInterval(clockTick, 1000);
   loadSettings();
+  // Settings from the sheet, so clinic name works on every device (not only this browser)
+  GAS.call('getSettings', [], s => {
+    S.settings = { ...S.settings, ...(s || {}) };
+    if (S.settings.superName) _el('inSuperName').value = S.settings.superName;
+    if (S.settings.orgName)   _el('inOrgName').value   = S.settings.orgName;
+  }, () => {});   // ignore errors, localStorage copy still works
   showOverlay('Memuatkan sistem PATUH…');
   // Load patients + today attendance in parallel via sequential GAS calls
   GAS.call('getPatients', [], pts => {
@@ -1037,7 +1043,7 @@ function showToast(msg,type){
 //  UTILS
 // ═══════════════════════════════════
 function initials(name){
-  return (name||'?').split(' ').map(w=>w[0]||'').join('').substring(0,2).toUpperCase();
+  return esc((name||'?').split(' ').map(w=>w[0]||'').join('').substring(0,2).toUpperCase());
 }
 // ═══════════════════════════════════════════════════════
 //  NAVIGATION  (5 pages)
@@ -1072,15 +1078,14 @@ const Home = {
     }
     grid.innerHTML = active.map(p => {
       const here = todayICs.has(p.ic);
-      // Inside Home.render(), replace the entire map() return template:
-return `<div class="s-card${here ? ' present' : ''} fade-up" onclick="Admin.openEdit('${p.id}')">
+      return `<div class="s-card${here ? ' present' : ''} fade-up" onclick="Admin.openEdit('${p.id}')">
   <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px">
     <div class="s-avatar" style="margin-bottom:0">${initials(p.name)}</div>
     <div style="background:rgba(0,0,0,.04);border-radius:7px;padding:4px 6px;display:flex;align-items:center">
       <svg viewBox="0 0 24 24" style="width:12px;height:12px;fill:var(--txt3)"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zm17.71-10.04a1 1 0 000-1.42l-2.34-2.34a1 1 0 00-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.82z"/></svg>
     </div>
   </div>
-  <div class="s-name">${p.name}</div>
+  <div class="s-name">${esc(p.name)}</div>
   <div class="p-status ${here ? 'present' : 'absent'}">${here ? '✓ Hadir' : '● Belum Hadir'}</div>
   <div>
     <span class="chip chip-${p.category}">${p.category}</span>
@@ -1091,7 +1096,7 @@ return `<div class="s-card${here ? ' present' : ''} fade-up" onclick="Admin.open
          <a class="p-ab" href="tel:${p.phone}" aria-label="Telefon ${p.phone}">📞</a>
          ${here ? '' : `<a class="p-ab wa" href="${waLink(p)}" target="_blank" rel="noopener">💬 Ingatkan</a>`}
        </div>`
-    : `<div class="p-nophone">＋ Tiada no. telefon</div>`}
+    : `<div class="p-nophone">＋ Tambah no. telefon</div>`}
 </div>`;
     }).join('');
   },
@@ -1189,7 +1194,7 @@ const Attend = {
     // ── Pending (unregistered) section ──
     let pendingHTML = '';
     if (S.unregistered.length) {
-      const rows = S.unregistered.map(u => `
+      const rows = S.unregistered.map((u, i) => `
         <div style="display:flex;align-items:center;gap:10px;padding:10px 12px;
           background:#FFF1F2;border-radius:var(--r3);margin-bottom:7px;
           border-left:3px solid var(--red)">
@@ -1201,10 +1206,10 @@ const Attend = {
           </div>
           <div style="flex:1;min-width:0">
             <div style="font-size:13px;font-weight:700;color:var(--txt);
-              white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${u.name || '—'}</div>
-            <div style="font-size:10px;color:var(--txt2);margin-top:1px">${maskIC(u.ic)} · ${u.bangsa || '—'}</div>
+              white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(u.name || '—')}</div>
+            <div style="font-size:10px;color:var(--txt2);margin-top:1px">${maskIC(u.ic)} · ${esc(u.bangsa || '—')}</div>
           </div>
-          <button onclick="Admin.quickRegFromPending('${u.ic}','${(u.name||'').replace(/'/g,"\\'")}','${u.bangsa||''}','${u.phone||''}')"
+          <button onclick="Admin.quickRegFromPending(${i})"
             style="padding:7px 11px;border:none;border-radius:7px;
             background:var(--navy);color:#fff;font-family:'Outfit',sans-serif;
             font-size:11px;font-weight:700;cursor:pointer;flex-shrink:0;white-space:nowrap">
@@ -1243,14 +1248,14 @@ const Attend = {
         ${S.todayAtt.map((a, i) => {
           const t = (a.timestamp.split(' ')[1] || a.timestamp).substring(0, 5);
           return `<div class="att-item fade-up">
-            <div class="att-time">${t}<span>#${i+1}</span></div>
+            <div class="att-time">${esc(t)}<span>#${i+1}</span></div>
             <div class="att-info">
-              <div class="att-name">${a.name}</div>
-              <div style="font-size:10px;color:var(--txt2)">${maskIC(a.ic)} · ${a.bangsa || '—'}</div>
+              <div class="att-name">${esc(a.name)}</div>
+              <div style="font-size:10px;color:var(--txt2)">${(a.ic)} · ${esc(a.bangsa || '—')}</div>
               <div style="margin-top:4px">
                 <span class="chip chip-${a.category}">${a.category}</span>
                 <span class="chip chip-${a.phase}">${a.phase==='INTENSIVE'?'Intensif':'Penyelenggaraan'}</span>
-                ${a.bayar ? `<span style="font-size:9px;color:var(--txt2);margin-left:4px">${a.bayar}</span>` : ''}
+                ${a.bayar ? `<span style="font-size:9px;color:var(--txt2);margin-left:4px">${esc(a.bayar)}</span>` : ''}
               </div>
             </div>
           </div>`;
@@ -1294,26 +1299,28 @@ const Admin = {
       <div class="sl-item fade-up">
         <div class="sl-avatar">${initials(p.name)}</div>
         <div class="sl-info">
-          <div class="sl-name">${p.name}</div>
-          <div class="sl-zone">${maskIC(p.ic)}${p.phone ? ' · ' + p.phone : ''}</div>
+          <div class="sl-name">${esc(p.name)}</div>
+          <div class="sl-zone">${(p.ic)}${p.phone ? ' · ' + p.phone : ''}</div>
           <div style="margin-top:3px"><span class="chip chip-${p.category}">${p.category}</span><span class="chip chip-${p.phase}">${p.phase==='INTENSIVE'?'Intensif':'Penyelenggaraan'}</span></div>
         </div>
         <div style="display:flex;gap:6px">
           <button class="btn" style="padding:8px 10px;background:var(--sky);color:var(--navy)" onclick="Admin.openEdit('${p.id}')">
             <svg viewBox="0 0 24 24" style="width:14px;height:14px;fill:currentColor"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zm17.71-10.04a1 1 0 000-1.42l-2.34-2.34a1 1 0 00-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.82z"/></svg>
           </button>
-          <button class="btn btn-d" style="padding:8px 10px" onclick="Admin.askDelete('${p.id}','${p.name.replace(/'/g,"\\'")}')">
+          <button class="btn btn-d" style="padding:8px 10px" onclick="Admin.askDelete('${p.id}')">
             <svg viewBox="0 0 24 24" style="width:14px;height:14px;fill:currentColor"><path d="M19 4h-3.5l-1-1h-5l-1 1H5v2h14M6 19a2 2 0 002 2h8a2 2 0 002-2V7H6v12z"/></svg>
           </button>
         </div>
       </div>`).join('');
   },
-quickRegFromPending(ic, name, bangsa, phone) {
+  quickRegFromPending(i) {
     // Open the unregistered modal pre-filled with this patient's data (phone comes from PRIMA)
+    const u = S.unregistered[i]; if (!u) return;
+    const { ic, name, bangsa, phone } = u;
     S._pendingUnreg = { ic, name, bangsa };
     _el('qrPhone').value = phone || '';
     _el('unregModalName').textContent = name || ic;
-    _el('unregModalIC').textContent   = maskIC(ic);
+    _el('unregModalIC').textContent   = (ic);
     _el('unregModalBangsa').textContent = bangsa || '—';
     Mod.open('modalQuickReg');
   },
@@ -1344,85 +1351,88 @@ quickRegFromPending(ic, name, bangsa, phone) {
       }
     });
   },
-openEdit(id) {
-  S.pendingEdit = id;
-  const p = S.patients.find(x => x.id === id);
-  if (!p) return;
+  openEdit(id) {
+    S.pendingEdit = id;
+    const p = S.patients.find(x => x.id === id);
+    if (!p) return;
 
-  // Store original phase to detect changes
-  S._editOrigPhase = p.phase;
-  S._editPhase     = p.phase;
-  _el('editName').textContent      = maskIC(p.ic);
-  _el('editNameInput').value       = p.name;
-  _el('editPhone').value           = p.phone || '';
-  _el('editCat').value             = p.category;
-  _el('phaseChangeBanner').style.display = 'none';
-  Mod.open('modalEdit');
-  
-  // Delay setPhase until after modal is visible in DOM
-  setTimeout(() => Admin.setPhase(p.phase, true), 50);
-},
+    // Store original phase to detect changes
+    S._editOrigPhase = p.phase;
+    S._editPhase     = p.phase;
+    _el('editName').textContent      = (p.ic);
+    _el('editNameInput').value       = p.name;
+    _el('editPhone').value           = p.phone || '';
+    _el('editCat').value             = p.category;
+    _el('phaseChangeBanner').style.display = 'none';
+    Mod.open('modalEdit');
+
+    // Delay setPhase until after modal is visible in DOM
+    setTimeout(() => Admin.setPhase(p.phase, true), 50);
+  },
   // Highlight the active phase button
-setPhase(val, silent) {
-  S._editPhase = val;
-  ['INTENSIVE','MAINTENANCE'].forEach(v => {
-    const btn = _el('phaseBtn-' + v);
-    if (!btn) return;
-    const active = v === val;
-    btn.classList.toggle('active-phase', active);
-    btn.style.background = active
-      ? (v === 'INTENSIVE'
-          ? 'linear-gradient(135deg,#EF4444,#F97316)'
-          : 'linear-gradient(135deg,#16A34A,#00B4A2)')
-      : 'var(--sky)';
-    btn.style.color = active ? '#fff' : 'var(--txt2)';
-  });
-  // Show banner only if phase differs from original and not silent
-  const changed = S._editOrigPhase && S._editPhase !== S._editOrigPhase;
-  if (_el('phaseChangeBanner'))
-    _el('phaseChangeBanner').style.display = (!silent && changed) ? 'block' : 'none';
-},
-confirmEdit() {
-  if (!S.pendingEdit) return;
-  const name  = _el('editNameInput').value.trim();
-  const cat   = _el('editCat').value;
-  const phase = S._editPhase || _el('editCat').closest('.modal-sheet').querySelector('[id^="phaseBtn-"][style*="gradient"]')?.id?.replace('phaseBtn-','') || 'INTENSIVE';
+  setPhase(val, silent) {
+    S._editPhase = val;
+    ['INTENSIVE','MAINTENANCE'].forEach(v => {
+      const btn = _el('phaseBtn-' + v);
+      if (!btn) return;
+      const active = v === val;
+      btn.classList.toggle('active-phase', active);
+      btn.style.background = active
+        ? (v === 'INTENSIVE'
+            ? 'linear-gradient(135deg,#EF4444,#F97316)'
+            : 'linear-gradient(135deg,#16A34A,#00B4A2)')
+        : 'var(--sky)';
+      btn.style.color = active ? '#fff' : 'var(--txt2)';
+    });
+    // Show banner only if phase differs from original and not silent
+    const changed = S._editOrigPhase && S._editPhase !== S._editOrigPhase;
+    if (_el('phaseChangeBanner'))
+      _el('phaseChangeBanner').style.display = (!silent && changed) ? 'block' : 'none';
+  },
+  confirmEdit() {
+    if (!S.pendingEdit) return;
+    const name  = _el('editNameInput').value.trim();
+    const cat   = _el('editCat').value;
+    const phase = S._editPhase || 'INTENSIVE';
 
-  const phone = cleanPhone(_el('editPhone').value);
-  if (!name) { showToast('Sila masukkan nama', 'err'); return; }
-  if (phone && !phoneOk(phone)) { showToast('No. telefon tidak sah (cth: 0123456789)', 'err'); return; }
-  Mod.close('modalEdit');
-  showOverlay('Mengemaskini…');
-  GAS.call('updatePatient', [S.pendingEdit, cat, phase, name, phone], res => {
-    hideOverlay();
-    showToast(res.success ? '✅ Maklumat dikemaskini!' : (res.message || 'Ralat'), res.success ? 'ok' : 'err');
-    if (res.success) {
-      const idx = S.patients.findIndex(x => x.id === S.pendingEdit);
-      if (idx > -1) {
-        S.patients[idx].name     = name;
-        S.patients[idx].category = cat;
-        S.patients[idx].phase    = phase;
-        S.patients[idx].phone    = phone;
+    const phone = cleanPhone(_el('editPhone').value);
+    if (!name) { showToast('Sila masukkan nama', 'err'); return; }
+    if (phone && !phoneOk(phone)) { showToast('No. telefon tidak sah (cth: 0123456789)', 'err'); return; }
+    Mod.close('modalEdit');
+    showOverlay('Mengemaskini…');
+    GAS.call('updatePatient', [S.pendingEdit, cat, phase, name, phone], res => {
+      hideOverlay();
+      showToast(res.success ? '✅ Maklumat dikemaskini!' : (res.message || 'Ralat'), res.success ? 'ok' : 'err');
+      if (res.success) {
+        const idx = S.patients.findIndex(x => x.id === S.pendingEdit);
+        if (idx > -1) {
+          S.patients[idx].name     = name;
+          S.patients[idx].category = cat;
+          S.patients[idx].phase    = phase;
+          S.patients[idx].phone    = phone;
+        }
+        Admin.renderList();
+        Home.render();
+        Rpt.renderPatList();
+        S.pendingEdit    = null;
+        S._editOrigPhase = null;
+        S._editPhase     = null;
       }
-      Admin.renderList();
-      Home.render();
-      Rpt.renderPatList();
-      S.pendingEdit    = null;
-      S._editOrigPhase = null;
-      S._editPhase     = null;
-    }
-  });
-},
-  askDelete(id, name) {
+    });
+  },
+  askDelete(id) {
+    const p = S.patients.find(x => x.id === id);
+    if (!p) return;
     S.pendingDelete = id;
-    _el('deleteLabel').textContent = 'Anda akan memadam: ' + name;
+    _el('deleteLabel').textContent = 'Anda akan memadam: ' + p.name;
     Mod.open('modalDelete');
   },
   confirmDelete() {
     if (!S.pendingDelete) return;
     Mod.close('modalDelete');
     showOverlay('Memadam…');
-    GAS.call('deletePatient', [S.pendingDelete], () => {
+    GAS.call('deletePatient', [S.pendingDelete], res => {
+      if (!res || !res.success) { hideOverlay(); showToast((res && res.message) || 'Ralat', 'err'); return; }
       GAS.call('getPatients', [], pts => {
         S.patients = pts || [];
         Admin.renderList(); Home.render(); Rpt.renderPatList();
@@ -1459,8 +1469,8 @@ const Rpt = {
         <div class="r-radio"><div class="r-radio-dot"></div></div>
         <div class="sl-avatar" style="width:38px;height:38px;font-size:14px">${initials(p.name)}</div>
         <div class="sl-info">
-          <div class="sl-name">${p.name}</div>
-          <div class="sl-zone">${maskIC(p.ic)} · <span class="chip chip-${p.category}">${p.category}</span></div>
+          <div class="sl-name">${esc(p.name)}</div>
+          <div class="sl-zone">${(p.ic)} · <span class="chip chip-${p.category}">${p.category}</span></div>
         </div>
       </div>`).join('');
   },
@@ -1483,6 +1493,7 @@ const Rpt = {
     const att = d.attendance;
     const org = S.settings.orgName   || d.settings?.orgName   || '—';
     const sup = S.settings.superName || d.settings?.superName || '—';
+    const regDate = p.regDate ? p.regDate.split('-').reverse().join('/') : '—';   // yyyy-MM-dd → dd/MM/yyyy
     const PAGE = 30;
     let html = '';
 
@@ -1492,29 +1503,29 @@ const Rpt = {
       const rows  = chunk.map((a, idx) => `
         <tr>
           <td class="no-col">${i + idx + 1}</td>
-          <td class="dt-col">${a.date}</td>
-          <td>${(a.timestamp.split(' ')[1] || a.timestamp).substring(0,8)}</td>
+          <td class="dt-col">${esc(a.date)}</td>
+          <td>${esc((a.timestamp.split(' ')[1] || a.timestamp).substring(0,8))}</td>
           <td><span class="chip chip-${a.category}" style="font-size:8px">${a.category}</span></td>
           <td style="font-size:8px">${a.phase==='INTENSIVE'?'Intensif':'Penyelenggaraan'}</td>
-          <td>${a.bayar || '—'}</td>
-          <td>${a.bangsa || '—'}</td>
+          <td>${esc(a.bayar || '—')}</td>
+          <td>${esc(a.bangsa || '—')}</td>
         </tr>`).join('');
 
       html += `<div style="${pgNo > 1 ? 'page-break-before:always;padding-top:16px' : ''}">
         ${pgNo === 1 ? `
           <div style="text-align:center;margin-bottom:14px">
             <div style="font-size:15px;font-weight:900;color:#0F4C81">LAPORAN PEMATUHAN RAWATAN TB</div>
-            <div style="font-size:12px;font-weight:700;color:#4B6A8A;margin-top:2px">${org}</div>
+            <div style="font-size:12px;font-weight:700;color:#4B6A8A;margin-top:2px">${esc(org)}</div>
             <hr style="border:1.5px solid #D5E8F5;margin:10px 0">
             <div style="font-size:11px;display:flex;gap:16px;justify-content:center;flex-wrap:wrap;line-height:2">
-              <span><b>Nama:</b> ${p.name}</span>
-              <span><b>IC:</b> ${maskIC(p.ic)}</span>
+              <span><b>Nama:</b> ${esc(p.name)}</span>
+              <span><b>IC:</b> ${(p.ic)}</span>
               <span><b>Kategori:</b> ${p.category}</span>
               <span><b>Fasa:</b> ${p.phase==='INTENSIVE'?'Intensif':'Penyelenggaraan'}</span>
-              <span><b>Tarikh Daftar:</b> ${p.regDate}</span>
+              <span><b>Tarikh Daftar:</b> ${regDate}</span>
               <span><b>Jumlah Kehadiran:</b> ${att.length}</span>
             </div>
-          </div>` : `<div style="text-align:center;font-size:10px;color:#4B6A8A;margin-bottom:8px"><b>${p.name}</b> — Muka ${pgNo} / ${Math.ceil(Math.max(1,att.length)/PAGE)}</div>`}
+          </div>` : `<div style="text-align:center;font-size:10px;color:#4B6A8A;margin-bottom:8px"><b>${esc(p.name)}</b> — Muka ${pgNo} / ${Math.ceil(Math.max(1,att.length)/PAGE)}</div>`}
         <div style="overflow-x:auto">
           <table class="rpt-table" style="width:100%;font-size:10px">
             <thead><tr>
@@ -1525,8 +1536,8 @@ const Rpt = {
           </table>
         </div>
         <p style="font-size:9px;color:#8AAEC8;text-align:right;margin-top:6px">
-          ${pgNo === Math.ceil(Math.max(1,att.length)/PAGE) ? 'Disediakan oleh: ' + sup + ' · ' : ''}
-          Dijana: ${d.generated} · PATUH System
+          ${pgNo === Math.ceil(Math.max(1,att.length)/PAGE) ? 'Disediakan oleh: ' + esc(sup) + ' · ' : ''}
+          Dijana: ${esc(d.generated)} · PATUH System
         </p>
       </div>`;
     }
@@ -1591,7 +1602,7 @@ const Analysis = {
       <div class="top-item fade-up">
         <div class="top-rank">${i+1}</div>
         <div class="top-info">
-          <div class="top-name">${p.name}</div>
+          <div class="top-name">${esc(p.name)}</div>
           <div class="top-meta"><span class="chip chip-${p.category}">${p.category}</span> <span class="chip chip-${p.phase}">${p.phase==='INTENSIVE'?'Intensif':'Penyelenggaraan'}</span></div>
         </div>
         <div class="top-visits">${p.visits}</div>
@@ -1631,13 +1642,17 @@ const Analysis = {
 };
 
 // ═══════════════════════════════════════════════════════
-//  UTILS  (new — maskIC + loadSettings)
+//  UTILS  (maskIC + esc + phone helpers + loadSettings)
 // ═══════════════════════════════════════════════════════
 function maskIC(ic) {
   if (!ic || ic.length < 6) return ic || '—';
   return ic.substring(0, 6) + '****' + (ic.length > 10 ? ic.substring(10) : '');
 }
-
+// Makes text from the sheet safe to put inside HTML (names with " < > ' & no longer break the page)
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c =>
+    ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+}
 // phone helpers: local format 0123456789 → WhatsApp number 60123456789
 function cleanPhone(v) {
   let d = String(v || '').replace(/\D/g, '');
