@@ -48,8 +48,8 @@
   .st{ display:inline-block; padding:3px 9px; border-radius:99px; font-size:11px; font-weight:800; } .st.in{ background:var(--okl); color:var(--ok); } .st.out{ background:var(--accl); color:var(--acc); } .st.none{ background:var(--dgl); color:var(--dg); } .st.late{ background:var(--warnl); color:var(--warn); } .st.off{ background:var(--accl); color:var(--mut); }
   .pc.in{ border-color:var(--ok); } .pc.none{ opacity:.8; }
   .rate{ font-variant-numeric:tabular-nums; font-weight:800; font-size:15px; }
-  .empty{ text-align:center; color:var(--mut); padding:30px 10px; } .spin{ width:26px; height:26px; border:3px solid var(--line); border-top-color:var(--acc); border-radius:50%; animation:sp .8s linear infinite; margin:0 auto 8px; } @keyframes sp{ to{ transform:rotate(360deg); } }
-  .sk{ height:70px; border-radius:18px; background:linear-gradient(90deg,var(--accl),var(--card),var(--accl)); background-size:200% 100%; animation:sh 1.2s linear infinite; } @keyframes sh{ to{ background-position:-200% 0; } }
+  .empty{ text-align:center; color:var(--mut); padding:30px 10px; } .spin{ width:26px; height:26px; border:3px solid var(--line); border-top-color:var(--acc); border-radius:50%; animation:sp .8s linear infinite; margin:0 auto 8px; } @frames sp{ to{ transform:rotate(360deg); } }
+  .sk{ height:70px; border-radius:18px; background:linear-gradient(90deg,var(--accl),var(--card),var(--accl)); background-size:200% 100%; animation:sh 1.2s linear infinite; } @frames sh{ to{ background-position:-200% 0; } }
   .sheet{ position:fixed; inset:0; z-index:60; background:rgba(0,0,0,.55); display:flex; align-items:flex-end; justify-content:center; } .sheet .in{ width:min(640px,100%); max-height:92vh; overflow:auto; background:var(--card); border-radius:26px 26px 0 0; padding:18px 16px 26px; animation:up .3s ease both; }
   .sheet .hd{ display:flex; gap:12px; align-items:center; margin-bottom:12px; } .sheet .hd .av{ width:60px; height:60px; font-size:20px; } .sheet h3{ margin:0; font-size:17px; }
   table{ width:100%; border-collapse:collapse; font-size:13px; } th,td{ padding:7px 6px; border-bottom:1px solid var(--line); text-align:left; } th{ color:var(--mut); font-size:11.5px; text-transform:uppercase; letter-spacing:.04em; } tr.we td{ color:var(--mut); background:var(--accl); }
@@ -110,7 +110,7 @@
 /* ======== SET THESE THREE (see STATE_STEPS.txt) ======== */
 const API_URL = 'https://script.google.com/macros/s/AKfycbxOamlCtYPlZCvQOys1VTjkZu7aVqMsdDStTdytPex7eH5jNGuIBiR91BfougaEF3SI/exec';
 const GOOGLE_CLIENT_ID = 'PASTE_GOOGLE_OAUTH_CLIENT_ID.apps.googleusercontent.com';
-const TURNSTILE_SITE_KEY = 'PASTE_TURNSTILE_SITE_KEY';
+const TURNSTILE_SITE_KEY = '0x4AAAAAAGcAfoDqZNQewTTd';
 /* ======================================================= */
 const $ = id => document.getElementById(id), esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
 const pad2 = n => String(n).padStart(2, '0'), MON = ['Januari','Februari','Mac','April','Mei','Jun','Julai','Ogos','September','Oktober','November','Disember'];
